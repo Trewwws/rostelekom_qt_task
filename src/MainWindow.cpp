@@ -67,6 +67,8 @@ void MainWindow::setupUi()
             this, &MainWindow::onPositionsCommitted);
     connect(scene_, &QGraphicsScene::selectionChanged,
             this, &MainWindow::onSceneSelectionChanged);
+    connect(scene_, &DiagramScene::emptySpaceClicked,
+            this, &MainWindow::onSceneEmptySpaceClicked);
 
     view_ = new QGraphicsView(scene_, splitter);
     view_->setRenderHint(QPainter::Antialiasing, true);
@@ -270,7 +272,8 @@ void MainWindow::syncSceneWithModel()
     if (!model_ || !scene_) {
         return;
     }
-    scene_->syncWithRecords(model_->allRecords());
+    const bool filterActive = !model_->filter().isEmpty();
+    scene_->syncWithRecords(model_->allRecords(), filterActive);
     updateActionButtons();
 }
 
@@ -290,6 +293,15 @@ void MainWindow::onSceneSelectionChanged()
 {
     if (scene_ && !scene_->selectedShapeIds().isEmpty()
         && tableView_ && tableView_->selectionModel()) {
+        const QSignalBlocker blocker(tableView_->selectionModel());
+        tableView_->clearSelection();
+    }
+    updateActionButtons();
+}
+
+void MainWindow::onSceneEmptySpaceClicked()
+{
+    if (tableView_ && tableView_->selectionModel() && !selectedTableShapeIds().isEmpty()) {
         const QSignalBlocker blocker(tableView_->selectionModel());
         tableView_->clearSelection();
     }

@@ -5,6 +5,7 @@
 #include <QBrush>
 #include <QColor>
 #include <QFont>
+#include <QFontMetricsF>
 #include <QPainter>
 #include <QPen>
 #include <QPolygonF>
@@ -83,12 +84,23 @@ void ShapeItem::paint(QPainter *painter,
     painter->setPen(QPen(borderColor, borderWidth));
     painter->drawPath(path());
 
+    painter->setClipPath(path());
+
+    const QString label = QStringLiteral("#%1").arg(id_);
+    const qreal maxTextWidth = qMax(8.0, size_ - 8.0);
     QFont font = painter->font();
-    font.setPointSize(10);
     font.setBold(true);
+    for (int pt = 10; pt >= 6; --pt) {
+        font.setPointSize(pt);
+        const QFontMetricsF fm(font);
+        if (fm.horizontalAdvance(label) <= maxTextWidth || pt == 6) {
+            break;
+        }
+    }
+
     painter->setFont(font);
     painter->setPen(QColor(QStringLiteral("#111111")));
-    painter->drawText(boundingRect(), Qt::AlignCenter, QStringLiteral("#%1").arg(id_));
+    painter->drawText(boundingRect(), Qt::AlignCenter, label);
     painter->restore();
 }
 

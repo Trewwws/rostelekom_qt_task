@@ -36,6 +36,7 @@ private slots:
     void onDeleteTableRequested();
     void onCreateTypeChanged();
     void onSceneSelectionChanged();
+    void onSceneEmptySpaceClicked();
     void onTableSelectionChanged();
     void onPositionsCommitted(const QVector<QPair<int, QPointF>> &updates);
     void applyFilters();

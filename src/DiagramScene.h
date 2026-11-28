@@ -22,7 +22,7 @@ public:
     explicit DiagramScene(QObject *parent = nullptr);
     ~DiagramScene() override;
 
-    void syncWithRecords(const QVector<ShapeRecord> &records);
+    void syncWithRecords(const QVector<ShapeRecord> &records, bool isFilterActive);
 
     bool isSyncing() const;
     void onShapeMoved(int id);
@@ -32,8 +32,10 @@ public:
 
 signals:
     void positionsCommitted(const QVector<QPair<int, QPointF>> &updates);
+    void emptySpaceClicked();
 
 protected:
+    void mousePressEvent(QGraphicsSceneMouseEvent *event) override;
     void mouseReleaseEvent(QGraphicsSceneMouseEvent *event) override;
 
 private:

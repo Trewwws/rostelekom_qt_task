@@ -3,6 +3,7 @@
 #include "ConnectionItem.h"
 #include "ShapeItem.h"
 
+#include <QDebug>
 #include <QGraphicsSceneMouseEvent>
 #include <QSignalBlocker>
 #include <QtGlobal>
@@ -18,13 +19,16 @@ DiagramScene::~DiagramScene()
     clearAllItems();
 }
 
-void DiagramScene::syncWithRecords(const QVector<ShapeRecord> &records)
+void DiagramScene::syncWithRecords(const QVector<ShapeRecord> &records, bool isFilterActive)
 {
     syncing_ = true;
     const QSignalBlocker blocker(this);
 
     clearAllItems();
     dirtyIds_.clear();
+
+    QHash<int, const ShapeRecord *> recordsById;
+    recordsById.reserve(records.size());
 
     for (const ShapeRecord &rec : records) {
         ShapeItem *item = createShapeItem(rec, this);
@@ -34,21 +38,32 @@ void DiagramScene::syncWithRecords(const QVector<ShapeRecord> &records)
         item->setPos(rec.x, rec.y);
         addItem(item);
         shapes_.insert(rec.id, item);
+        recordsById.insert(rec.id, &rec);
     }
 
     QSet<qint64> seenEdges;
     for (const ShapeRecord &rec : records) {
-        auto srcIt = shapes_.constFind(rec.id);
-        if (srcIt == shapes_.constEnd()) {
+        if (!shapes_.contains(rec.id)) {
             continue;
         }
 
         for (int neighborId : rec.connectedIds) {
             if (neighborId == rec.id) {
+                if (!isFilterActive) {
+                    qWarning() << "Self-loop ignored for shape" << rec.id;
+                }
                 continue;
             }
             if (!shapes_.contains(neighborId)) {
+                if (!isFilterActive) {
+                    qWarning() << "Shape" << rec.id << "references missing neighbor" << neighborId;
+                }
                 continue;
+            }
+
+            const ShapeRecord *neighborRec = recordsById.value(neighborId, nullptr);
+            if (!isFilterActive && neighborRec && !neighborRec->connectedIds.count(rec.id)) {
+                qWarning() << "Asymmetric connection between" << rec.id << "and" << neighborId;
             }
 
             const int a = qMin(rec.id, neighborId);
@@ -81,6 +96,14 @@ void DiagramScene::onShapeMoved(int id)
         dirtyIds_.insert(id);
     }
 
+    ShapeItem *moved = shapes_.value(id, nullptr);
+    if (moved) {
+        const QRectF itemBounds = moved->sceneBoundingRect().adjusted(-120.0, -120.0, 120.0, 120.0);
+        if (!sceneRect().contains(itemBounds)) {
+            setSceneRect(sceneRect().united(itemBounds));
+        }
+    }
+
     const auto connIt = adjacency_.constFind(id);
     if (connIt != adjacency_.constEnd()) {
         for (ConnectionItem *conn : connIt.value()) {
@@ -109,6 +132,14 @@ QList<int> DiagramScene::selectedShapeIds() const
 bool DiagramScene::containsShape(int id) const
 {
     return shapes_.contains(id);
+}
+
+void DiagramScene::mousePressEvent(QGraphicsSceneMouseEvent *event)
+{
+    QGraphicsScene::mousePressEvent(event);
+    if (event && event->button() == Qt::LeftButton && selectedItems().isEmpty()) {
+        emit emptySpaceClicked();
+    }
 }
 
 void DiagramScene::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)

@@ -52,7 +52,10 @@ public:
     static QString formatConnectedIds(const std::set<int> &ids);
 
 private:
-    bool initSchema(QString *error);
+    bool openConnection(const QString &dbPath, QString *error);
+    void closeConnectionOnly();
+    bool initOrMigrateSchema(bool *needsReset, QString *error);
+    bool backupAndRecreate(const QString &dbPath, QString *error);
     bool recreateTriggers(QSqlDatabase &db, QString *error);
     bool execSql(QSqlDatabase &db, const QString &sql, QString *error);
 

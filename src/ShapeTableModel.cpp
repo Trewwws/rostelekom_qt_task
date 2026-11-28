@@ -1,5 +1,6 @@
 #include "ShapeTableModel.h"
 
+#include <QDebug>
 #include <QSqlRecord>
 
 ShapeTableModel::ShapeTableModel(QObject *parent, const QSqlDatabase &db)
@@ -44,7 +45,14 @@ QVector<ShapeRecord> ShapeTableModel::allRecords() const
         ShapeRecord item;
         item.id = rec.value(ColId).toInt();
         item.type = rec.value(ColType).toString();
-        item.connectedIds = Database::parseConnectedIds(rec.value(ColConnectedIds).toString());
+
+        bool ok = false;
+        item.connectedIds = Database::parseConnectedIds(rec.value(ColConnectedIds).toString(), &ok);
+        if (!ok) {
+            qWarning() << "Malformed connected_ids for shape" << item.id
+                       << ":" << rec.value(ColConnectedIds).toString();
+        }
+
         item.typeCount = rec.value(ColTypeCount).toInt();
         item.x = rec.value(ColX).toDouble();
         item.y = rec.value(ColY).toDouble();

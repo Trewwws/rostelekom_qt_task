@@ -1,6 +1,9 @@
 #include "Database.h"
 
+#include <QDateTime>
+#include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -37,8 +40,31 @@ bool Database::open(const QString &dbPath, QString *error)
         return false;
     }
 
+    const QString absPath = fileInfo.absoluteFilePath();
+    if (!openConnection(absPath, error)) {
+        return false;
+    }
+
+    bool needsReset = false;
+    if (!initOrMigrateSchema(&needsReset, error)) {
+        close();
+        return false;
+    }
+
+    if (needsReset) {
+        if (!backupAndRecreate(absPath, error)) {
+            close();
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool Database::openConnection(const QString &dbPath, QString *error)
+{
     connectionName_ = kConnectionName;
-    dbPath_ = fileInfo.absoluteFilePath();
+    dbPath_ = dbPath;
 
     db_ = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName_);
     db_.setDatabaseName(dbPath_);
@@ -46,24 +72,19 @@ bool Database::open(const QString &dbPath, QString *error)
     if (!db_.open()) {
         setError(error, QStringLiteral("Не удалось открыть базу данных: %1")
                             .arg(db_.lastError().text()));
-        close();
+        closeConnectionOnly();
         return false;
     }
 
     if (!execSql(db_, QStringLiteral("PRAGMA recursive_triggers = OFF;"), error)) {
-        close();
-        return false;
-    }
-
-    if (!initSchema(error)) {
-        close();
+        closeConnectionOnly();
         return false;
     }
 
     return true;
 }
 
-void Database::close()
+void Database::closeConnectionOnly()
 {
     if (connectionName_.isEmpty()) {
         return;
@@ -79,6 +100,12 @@ void Database::close()
     if (QSqlDatabase::contains(name)) {
         QSqlDatabase::removeDatabase(name);
     }
+}
+
+void Database::close()
+{
+    closeConnectionOnly();
+    dbPath_.clear();
 }
 
 QSqlDatabase Database::connection() const
@@ -348,38 +375,138 @@ QString Database::formatConnectedIds(const std::set<int> &ids)
     return parts.join(QLatin1Char(','));
 }
 
-bool Database::initSchema(QString *error)
+bool Database::initOrMigrateSchema(bool *needsReset, QString *error)
 {
-    if (!db_.transaction()) {
-        setError(error, QStringLiteral("Не удалось начать транзакцию инициализации БД: %1")
-                            .arg(db_.lastError().text()));
+    *needsReset = false;
+
+    int userVersion = 0;
+    int tableCount = 0;
+    int shapesTableCount = 0;
+    {
+        QSqlQuery versionQuery(db_);
+        if (!versionQuery.exec(QStringLiteral("PRAGMA user_version;")) || !versionQuery.next()) {
+            setError(error, QStringLiteral("Не удалось прочитать PRAGMA user_version: %1")
+                                .arg(versionQuery.lastError().text()));
+            return false;
+        }
+        userVersion = versionQuery.value(0).toInt();
+
+        QSqlQuery tablesQuery(db_);
+        if (!tablesQuery.exec(QStringLiteral(
+                "SELECT COUNT(*) FROM sqlite_master "
+                "WHERE type = 'table' AND name NOT LIKE 'sqlite_%';"))
+            || !tablesQuery.next()) {
+            setError(error, QStringLiteral("Не удалось проверить таблицы БД: %1")
+                                .arg(tablesQuery.lastError().text()));
+            return false;
+        }
+        tableCount = tablesQuery.value(0).toInt();
+
+        QSqlQuery shapesQuery(db_);
+        if (!shapesQuery.exec(QStringLiteral(
+                "SELECT COUNT(*) FROM sqlite_master "
+                "WHERE type = 'table' AND name = 'shapes';"))
+            || !shapesQuery.next()) {
+            setError(error, QStringLiteral("Не удалось проверить таблицу shapes: %1")
+                                .arg(shapesQuery.lastError().text()));
+            return false;
+        }
+        shapesTableCount = shapesQuery.value(0).toInt();
+    }
+
+    if (userVersion == 1 && shapesTableCount == 1) {
+        if (!db_.transaction()) {
+            setError(error, QStringLiteral("Не удалось начать транзакцию обновления триггеров: %1")
+                                .arg(db_.lastError().text()));
+            return false;
+        }
+        if (!recreateTriggers(db_, error)) {
+            db_.rollback();
+            return false;
+        }
+        if (!db_.commit()) {
+            setError(error, QStringLiteral("Не удалось зафиксировать обновление триггеров: %1")
+                                .arg(db_.lastError().text()));
+            db_.rollback();
+            return false;
+        }
+        return true;
+    }
+
+    if (userVersion == 0 && tableCount == 0) {
+        if (!db_.transaction()) {
+            setError(error, QStringLiteral("Не удалось начать транзакцию инициализации БД: %1")
+                                .arg(db_.lastError().text()));
+            return false;
+        }
+
+        const QString createTableSql = QStringLiteral(
+            "CREATE TABLE shapes ("
+            "    id            INTEGER PRIMARY KEY AUTOINCREMENT,"
+            "    type          TEXT    NOT NULL CHECK(type IN ('ellipse', 'rect', 'polygon')),"
+            "    connected_ids TEXT    NOT NULL DEFAULT ''"
+            "                          CHECK(connected_ids = '' OR connected_ids NOT GLOB '*[^0-9,]*'),"
+            "    type_count    INTEGER NOT NULL DEFAULT 0 CHECK(type_count >= 0),"
+            "    x             REAL    NOT NULL,"
+            "    y             REAL    NOT NULL,"
+            "    size          REAL    NOT NULL CHECK(size > 0),"
+            "    vertex_count  INTEGER NOT NULL DEFAULT 0"
+            "                          CHECK((type = 'polygon' AND vertex_count >= 3)"
+            "                             OR (type <> 'polygon' AND vertex_count = 0))"
+            ");");
+
+        if (!execSql(db_, createTableSql, error)
+            || !recreateTriggers(db_, error)
+            || !execSql(db_, QStringLiteral("PRAGMA user_version = 1;"), error)) {
+            db_.rollback();
+            return false;
+        }
+
+        if (!db_.commit()) {
+            setError(error, QStringLiteral("Не удалось завершить инициализацию БД: %1")
+                                .arg(db_.lastError().text()));
+            db_.rollback();
+            return false;
+        }
+
+        return true;
+    }
+
+    *needsReset = true;
+    return true;
+}
+
+bool Database::backupAndRecreate(const QString &dbPath, QString *error)
+{
+    closeConnectionOnly();
+
+    const QString timestamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
+    const QString baseBackupPath = QStringLiteral("%1.bak.%2").arg(dbPath, timestamp);
+    QString backupPath = baseBackupPath;
+    int suffix = 1;
+    while (QFileInfo::exists(backupPath)) {
+        backupPath = QStringLiteral("%1.%2").arg(baseBackupPath).arg(suffix);
+        ++suffix;
+    }
+
+    if (QFileInfo::exists(dbPath) && !QFile::rename(dbPath, backupPath)) {
+        setError(error, QStringLiteral("Обнаружена несовместимая схема БД, но не удалось переименовать файл %1 в %2.")
+                            .arg(dbPath, backupPath));
         return false;
     }
 
-    const QString createTableSql = QStringLiteral(
-        "CREATE TABLE IF NOT EXISTS shapes ("
-        "    id            INTEGER PRIMARY KEY AUTOINCREMENT,"
-        "    type          TEXT    NOT NULL CHECK(type IN ('ellipse', 'rect', 'polygon')),"
-        "    connected_ids TEXT    NOT NULL DEFAULT ''"
-        "                          CHECK(connected_ids = '' OR connected_ids NOT GLOB '*[^0-9,]*'),"
-        "    type_count    INTEGER NOT NULL DEFAULT 0 CHECK(type_count >= 0),"
-        "    x             REAL    NOT NULL,"
-        "    y             REAL    NOT NULL,"
-        "    size          REAL    NOT NULL CHECK(size > 0),"
-        "    vertex_count  INTEGER NOT NULL DEFAULT 0"
-        "                          CHECK((type = 'polygon' AND vertex_count >= 3)"
-        "                             OR (type <> 'polygon' AND vertex_count = 0))"
-        ");");
+    qInfo() << "Incompatible database schema moved to backup:" << backupPath;
 
-    if (!execSql(db_, createTableSql, error) || !recreateTriggers(db_, error)) {
-        db_.rollback();
+    if (!openConnection(dbPath, error)) {
         return false;
     }
 
-    if (!db_.commit()) {
-        setError(error, QStringLiteral("Не удалось завершить инициализацию БД: %1")
-                            .arg(db_.lastError().text()));
-        db_.rollback();
+    bool needsReset = false;
+    if (!initOrMigrateSchema(&needsReset, error)) {
+        return false;
+    }
+    if (needsReset) {
+        setError(error, QStringLiteral("Не удалось создать новую схему БД после резервного копирования."));
         return false;
     }
 
