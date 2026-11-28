@@ -1,0 +1,1 @@
+# rostelekom_qt_task
