@@ -9,12 +9,12 @@
 int main(int argc, char *argv[])
 {
 #if defined(Q_OS_LINUX) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    // Qt 5's gtk3 platform theme triggers a fatal GLib-GIO error on GNOME 50+,
-    // where org.gnome.settings-daemon.plugins.xsettings no longer defines 'antialiasing'.
-    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME")) {
+    if (qEnvironmentVariableIsEmpty("GDK_BACKEND")
+        && !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY")
+        && !qEnvironmentVariableIsEmpty("DISPLAY")) {
         const QByteArray desktop = qgetenv("XDG_CURRENT_DESKTOP").toLower();
         if (desktop.contains("gnome")) {
-            qputenv("QT_QPA_PLATFORMTHEME", "gnome");
+            qputenv("GDK_BACKEND", "x11");
         }
     }
 #endif

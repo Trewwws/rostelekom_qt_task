@@ -75,7 +75,9 @@ void DiagramView::zoomBy(double multiplier, const QPoint *anchorViewportPos)
 
 void DiagramView::setZoomFactor(double factor, const QPoint *anchorViewportPos)
 {
-    const double clamped = qBound(kMinZoom, factor, kMaxZoom);
+    const double minZoom = kMinZoom;
+    const double maxZoom = kMaxZoom;
+    const double clamped = qBound(minZoom, factor, maxZoom);
     if (qFuzzyCompare(clamped, zoomFactor_)) {
         return;
     }

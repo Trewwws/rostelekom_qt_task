@@ -12,6 +12,7 @@
 #include <QRectF>
 #include <QStyle>
 #include <QStyleOptionGraphicsItem>
+#include <QtGlobal>
 
 #include <cmath>
 
