@@ -12,6 +12,7 @@ class DiagramScene;
 class QComboBox;
 class QDoubleSpinBox;
 class QGraphicsView;
+class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QTableView;
@@ -37,6 +38,8 @@ private slots:
     void onSceneSelectionChanged();
     void onTableSelectionChanged();
     void onPositionsCommitted(const QVector<QPair<int, QPointF>> &updates);
+    void applyFilters();
+    void resetFilters();
 
 private:
     void setupUi();
@@ -63,6 +66,12 @@ private:
     QPushButton *addBtn_ = nullptr;
     QPushButton *connectBtn_ = nullptr;
     QPushButton *deleteBtn_ = nullptr;
+
+    QLineEdit *idFilterEdit_ = nullptr;
+    QComboBox *typeFilterCombo_ = nullptr;
+    QSpinBox *countFilterSpin_ = nullptr;
+    QPushButton *applyFilterBtn_ = nullptr;
+    QPushButton *resetFiltersBtn_ = nullptr;
 
     int spawnCounter_ = 0;
 };
