@@ -1,0 +1,155 @@
+#include "ShapeItem.h"
+
+#include <QBrush>
+#include <QColor>
+#include <QFont>
+#include <QPainter>
+#include <QPen>
+#include <QPolygonF>
+#include <QRectF>
+#include <QStyle>
+#include <QStyleOptionGraphicsItem>
+
+#include <cmath>
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+QColor fillColorForType(const QString &type)
+{
+    if (type == QStringLiteral("ellipse")) {
+        return QColor(QStringLiteral("#5B9BD5"));
+    }
+    if (type == QStringLiteral("rect")) {
+        return QColor(QStringLiteral("#70AD47"));
+    }
+    return QColor(QStringLiteral("#ED7D31"));
+}
+
+QColor borderColorForType(const QString &type)
+{
+    if (type == QStringLiteral("ellipse")) {
+        return QColor(QStringLiteral("#2F5597"));
+    }
+    if (type == QStringLiteral("rect")) {
+        return QColor(QStringLiteral("#385723"));
+    }
+    return QColor(QStringLiteral("#AE5A21"));
+}
+
+} // namespace
+
+ShapeItem::ShapeItem(int id, const QString &type, double size)
+    : id_(id)
+    , type_(type)
+    , size_(size)
+{
+    setFlags(ItemIsMovable | ItemIsSelectable);
+    setZValue(1.0);
+}
+
+int ShapeItem::id() const
+{
+    return id_;
+}
+
+QString ShapeItem::type() const
+{
+    return type_;
+}
+
+double ShapeItem::shapeSize() const
+{
+    return size_;
+}
+
+void ShapeItem::paint(QPainter *painter,
+                      const QStyleOptionGraphicsItem *option,
+                      QWidget *)
+{
+    const bool selected = option && (option->state & QStyle::State_Selected);
+    const QColor borderColor = selected
+        ? QColor(QStringLiteral("#C00000"))
+        : borderColorForType(type_);
+    const qreal borderWidth = selected ? 2.5 : 1.5;
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setBrush(fillColorForType(type_));
+    painter->setPen(QPen(borderColor, borderWidth));
+    painter->drawPath(path());
+
+    QFont font = painter->font();
+    font.setPointSize(10);
+    font.setBold(true);
+    painter->setFont(font);
+    painter->setPen(QColor(QStringLiteral("#111111")));
+    painter->drawText(boundingRect(), Qt::AlignCenter, QStringLiteral("#%1").arg(id_));
+    painter->restore();
+}
+
+EllipseItem::EllipseItem(int id, double size)
+    : ShapeItem(id, QStringLiteral("ellipse"), size)
+{
+    setPath(shapePath());
+}
+
+QPainterPath EllipseItem::shapePath() const
+{
+    QPainterPath p;
+    p.addEllipse(QRectF(-size_ / 2.0, -size_ / 2.0, size_, size_));
+    return p;
+}
+
+RectItem::RectItem(int id, double size)
+    : ShapeItem(id, QStringLiteral("rect"), size)
+{
+    setPath(shapePath());
+}
+
+QPainterPath RectItem::shapePath() const
+{
+    QPainterPath p;
+    p.addRect(QRectF(-size_ / 2.0, -size_ / 2.0, size_, size_));
+    return p;
+}
+
+PolygonItem::PolygonItem(int id, double size, int vertexCount)
+    : ShapeItem(id, QStringLiteral("polygon"), size)
+    , vertexCount_(vertexCount)
+{
+    setPath(shapePath());
+}
+
+QPainterPath PolygonItem::shapePath() const
+{
+    QPolygonF polygon;
+    polygon.reserve(vertexCount_);
+
+    const double radius = size_ / 2.0;
+    const double step = (2.0 * kPi) / static_cast<double>(vertexCount_);
+    for (int i = 0; i < vertexCount_; ++i) {
+        const double angle = -kPi / 2.0 + step * static_cast<double>(i);
+        polygon.append(QPointF(radius * std::cos(angle), radius * std::sin(angle)));
+    }
+
+    QPainterPath p;
+    p.addPolygon(polygon);
+    p.closeSubpath();
+    return p;
+}
+
+ShapeItem *createShapeItem(const ShapeRecord &record)
+{
+    if (record.type == QStringLiteral("ellipse")) {
+        return new EllipseItem(record.id, record.size);
+    }
+    if (record.type == QStringLiteral("rect")) {
+        return new RectItem(record.id, record.size);
+    }
+    if (record.type == QStringLiteral("polygon")) {
+        return new PolygonItem(record.id, record.size, record.vertexCount);
+    }
+    return nullptr;
+}

@@ -5,8 +5,10 @@
 #include <QMainWindow>
 #include <QString>
 
+class DiagramScene;
 class QGraphicsView;
 class QTableView;
+class ShapeTableModel;
 
 class MainWindow : public QMainWindow
 {
@@ -21,10 +23,15 @@ public:
 private:
     void setupUi();
     void initDatabase();
+    void initModel();
+    bool reloadModel();
+    void syncSceneWithModel();
 
     Database db_;
     QString initError_;
 
+    ShapeTableModel *model_ = nullptr;
+    DiagramScene *scene_ = nullptr;
     QGraphicsView *view_ = nullptr;
     QTableView *tableView_ = nullptr;
 };
