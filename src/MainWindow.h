@@ -30,8 +30,12 @@ public:
 private slots:
     void onAddShapeClicked();
     void onConnectClicked();
+    void onDeleteClicked();
+    void onDeleteSceneRequested();
+    void onDeleteTableRequested();
     void onCreateTypeChanged();
     void onSceneSelectionChanged();
+    void onTableSelectionChanged();
     void onPositionsCommitted(const QVector<QPair<int, QPointF>> &updates);
 
 private:
@@ -42,6 +46,8 @@ private:
     bool reloadModel();
     void syncSceneWithModel();
     void updateActionButtons();
+    QList<int> selectedTableShapeIds() const;
+    void deleteShapes(const QList<int> &ids);
 
     Database db_;
     QString initError_;
@@ -56,6 +62,7 @@ private:
     QSpinBox *vertexSpin_ = nullptr;
     QPushButton *addBtn_ = nullptr;
     QPushButton *connectBtn_ = nullptr;
+    QPushButton *deleteBtn_ = nullptr;
 
     int spawnCounter_ = 0;
 };

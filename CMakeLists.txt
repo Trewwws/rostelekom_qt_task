@@ -16,6 +16,8 @@ add_executable(rostelekom_qt_task
     src/Database.cpp
     src/ShapeTableModel.h
     src/ShapeTableModel.cpp
+    src/CountIconDelegate.h
+    src/CountIconDelegate.cpp
     src/ShapeItem.h
     src/ShapeItem.cpp
     src/ConnectionItem.h
