@@ -3,10 +3,17 @@
 #include "Database.h"
 
 #include <QMainWindow>
+#include <QPair>
+#include <QPointF>
 #include <QString>
+#include <QVector>
 
 class DiagramScene;
+class QComboBox;
+class QDoubleSpinBox;
 class QGraphicsView;
+class QPushButton;
+class QSpinBox;
 class QTableView;
 class ShapeTableModel;
 
@@ -20,8 +27,14 @@ public:
 
     QString initError() const;
 
+private slots:
+    void onAddShapeClicked();
+    void onCreateTypeChanged();
+    void onPositionsCommitted(const QVector<QPair<int, QPointF>> &updates);
+
 private:
     void setupUi();
+    void setupToolBars();
     void initDatabase();
     void initModel();
     bool reloadModel();
@@ -34,4 +47,11 @@ private:
     DiagramScene *scene_ = nullptr;
     QGraphicsView *view_ = nullptr;
     QTableView *tableView_ = nullptr;
+
+    QComboBox *addTypeCombo_ = nullptr;
+    QDoubleSpinBox *sizeSpin_ = nullptr;
+    QSpinBox *vertexSpin_ = nullptr;
+    QPushButton *addBtn_ = nullptr;
+
+    int spawnCounter_ = 0;
 };

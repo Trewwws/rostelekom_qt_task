@@ -1,5 +1,7 @@
 #include "ShapeItem.h"
 
+#include "DiagramScene.h"
+
 #include <QBrush>
 #include <QColor>
 #include <QFont>
@@ -40,12 +42,13 @@ QColor borderColorForType(const QString &type)
 
 } // namespace
 
-ShapeItem::ShapeItem(int id, const QString &type, double size)
+ShapeItem::ShapeItem(int id, const QString &type, double size, DiagramScene *scene)
     : id_(id)
     , type_(type)
     , size_(size)
+    , ownerScene_(scene)
 {
-    setFlags(ItemIsMovable | ItemIsSelectable);
+    setFlags(ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges);
     setZValue(1.0);
 }
 
@@ -89,8 +92,16 @@ void ShapeItem::paint(QPainter *painter,
     painter->restore();
 }
 
-EllipseItem::EllipseItem(int id, double size)
-    : ShapeItem(id, QStringLiteral("ellipse"), size)
+QVariant ShapeItem::itemChange(GraphicsItemChange change, const QVariant &value)
+{
+    if (change == ItemPositionHasChanged && ownerScene_ && !ownerScene_->isSyncing()) {
+        ownerScene_->onShapeMoved(id_);
+    }
+    return QGraphicsPathItem::itemChange(change, value);
+}
+
+EllipseItem::EllipseItem(int id, double size, DiagramScene *scene)
+    : ShapeItem(id, QStringLiteral("ellipse"), size, scene)
 {
     setPath(shapePath());
 }
@@ -102,8 +113,8 @@ QPainterPath EllipseItem::shapePath() const
     return p;
 }
 
-RectItem::RectItem(int id, double size)
-    : ShapeItem(id, QStringLiteral("rect"), size)
+RectItem::RectItem(int id, double size, DiagramScene *scene)
+    : ShapeItem(id, QStringLiteral("rect"), size, scene)
 {
     setPath(shapePath());
 }
@@ -115,8 +126,8 @@ QPainterPath RectItem::shapePath() const
     return p;
 }
 
-PolygonItem::PolygonItem(int id, double size, int vertexCount)
-    : ShapeItem(id, QStringLiteral("polygon"), size)
+PolygonItem::PolygonItem(int id, double size, int vertexCount, DiagramScene *scene)
+    : ShapeItem(id, QStringLiteral("polygon"), size, scene)
     , vertexCount_(vertexCount)
 {
     setPath(shapePath());
@@ -140,16 +151,16 @@ QPainterPath PolygonItem::shapePath() const
     return p;
 }
 
-ShapeItem *createShapeItem(const ShapeRecord &record)
+ShapeItem *createShapeItem(const ShapeRecord &record, DiagramScene *scene)
 {
     if (record.type == QStringLiteral("ellipse")) {
-        return new EllipseItem(record.id, record.size);
+        return new EllipseItem(record.id, record.size, scene);
     }
     if (record.type == QStringLiteral("rect")) {
-        return new RectItem(record.id, record.size);
+        return new RectItem(record.id, record.size, scene);
     }
     if (record.type == QStringLiteral("polygon")) {
-        return new PolygonItem(record.id, record.size, record.vertexCount);
+        return new PolygonItem(record.id, record.size, record.vertexCount, scene);
     }
     return nullptr;
 }

@@ -4,15 +4,21 @@
 #include "ShapeTableModel.h"
 
 #include <QAbstractItemView>
+#include <QComboBox>
 #include <QDebug>
+#include <QDoubleSpinBox>
 #include <QGraphicsView>
 #include <QHeaderView>
+#include <QLabel>
 #include <QPainter>
+#include <QPushButton>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QSqlError>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTableView>
+#include <QToolBar>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -44,9 +50,14 @@ void MainWindow::setupUi()
     setWindowTitle(QStringLiteral("Редактор примитивов"));
     resize(1100, 700);
 
+    setupToolBars();
+
     auto *splitter = new QSplitter(Qt::Horizontal, this);
 
     scene_ = new DiagramScene(this);
+    connect(scene_, &DiagramScene::positionsCommitted,
+            this, &MainWindow::onPositionsCommitted);
+
     view_ = new QGraphicsView(scene_, splitter);
     view_->setRenderHint(QPainter::Antialiasing, true);
     view_->setDragMode(QGraphicsView::RubberBandDrag);
@@ -65,6 +76,46 @@ void MainWindow::setupUi()
 
     setCentralWidget(splitter);
     statusBar()->showMessage(QStringLiteral("Готово"));
+}
+
+void MainWindow::setupToolBars()
+{
+    auto *createToolBar = addToolBar(QStringLiteral("Фигуры"));
+    createToolBar->setMovable(false);
+
+    createToolBar->addWidget(new QLabel(QStringLiteral(" Тип: "), createToolBar));
+    addTypeCombo_ = new QComboBox(createToolBar);
+    addTypeCombo_->addItem(QStringLiteral("Эллипс"), QStringLiteral("ellipse"));
+    addTypeCombo_->addItem(QStringLiteral("Прямоугольник"), QStringLiteral("rect"));
+    addTypeCombo_->addItem(QStringLiteral("Многоугольник"), QStringLiteral("polygon"));
+    createToolBar->addWidget(addTypeCombo_);
+
+    createToolBar->addWidget(new QLabel(QStringLiteral("  Размер: "), createToolBar));
+    sizeSpin_ = new QDoubleSpinBox(createToolBar);
+    sizeSpin_->setRange(30.0, 400.0);
+    sizeSpin_->setSingleStep(10.0);
+    sizeSpin_->setDecimals(0);
+    sizeSpin_->setValue(70.0);
+    sizeSpin_->setSuffix(QStringLiteral(" px"));
+    createToolBar->addWidget(sizeSpin_);
+
+    createToolBar->addWidget(new QLabel(QStringLiteral("  Вершин: "), createToolBar));
+    vertexSpin_ = new QSpinBox(createToolBar);
+    vertexSpin_->setRange(3, 24);
+    vertexSpin_->setValue(5);
+    createToolBar->addWidget(vertexSpin_);
+
+    createToolBar->addSeparator();
+
+    addBtn_ = new QPushButton(QStringLiteral("Добавить"), createToolBar);
+    createToolBar->addWidget(addBtn_);
+
+    connect(addTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::onCreateTypeChanged);
+    connect(addBtn_, &QPushButton::clicked,
+            this, &MainWindow::onAddShapeClicked);
+
+    onCreateTypeChanged();
 }
 
 void MainWindow::initDatabase()
@@ -127,4 +178,49 @@ void MainWindow::syncSceneWithModel()
         return;
     }
     scene_->syncWithRecords(model_->allRecords());
+}
+
+void MainWindow::onCreateTypeChanged()
+{
+    const bool isPolygon = addTypeCombo_->currentData().toString() == QStringLiteral("polygon");
+    vertexSpin_->setEnabled(isPolygon);
+}
+
+void MainWindow::onAddShapeClicked()
+{
+    const QString type = addTypeCombo_->currentData().toString();
+    const double size = sizeSpin_->value();
+    const int vertices = (type == QStringLiteral("polygon")) ? vertexSpin_->value() : 0;
+
+    const QPointF center = view_->mapToScene(view_->viewport()->rect().center());
+    const double offset = (static_cast<double>(spawnCounter_ % 8) - 3.5) * 20.0;
+    ++spawnCounter_;
+
+    const QPointF pos(center.x() + offset, center.y() + offset);
+
+    QString error;
+    const int newId = db_.insertShape(type, pos.x(), pos.y(), size, vertices, &error);
+    if (newId < 0) {
+        statusBar()->showMessage(error, 5000);
+        return;
+    }
+
+    if (reloadModel()) {
+        syncSceneWithModel();
+        statusBar()->showMessage(QStringLiteral("Добавлена фигура #%1").arg(newId), 3000);
+    }
+}
+
+void MainWindow::onPositionsCommitted(const QVector<QPair<int, QPointF>> &updates)
+{
+    QString error;
+    if (!db_.updatePositions(updates, &error)) {
+        statusBar()->showMessage(error, 5000);
+        if (reloadModel()) {
+            syncSceneWithModel();
+        }
+        return;
+    }
+
+    statusBar()->showMessage(QStringLiteral("Позиции фигур сохранены"), 2000);
 }

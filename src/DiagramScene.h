@@ -5,8 +5,12 @@
 #include <QGraphicsScene>
 #include <QHash>
 #include <QList>
+#include <QPair>
+#include <QPointF>
+#include <QSet>
 #include <QVector>
 
+class QGraphicsSceneMouseEvent;
 class ShapeItem;
 
 class DiagramScene : public QGraphicsScene
@@ -19,12 +23,22 @@ public:
 
     void syncWithRecords(const QVector<ShapeRecord> &records);
 
+    bool isSyncing() const;
+    void onShapeMoved(int id);
+
     QList<int> selectedShapeIds() const;
     bool containsShape(int id) const;
+
+signals:
+    void positionsCommitted(const QVector<QPair<int, QPointF>> &updates);
+
+protected:
+    void mouseReleaseEvent(QGraphicsSceneMouseEvent *event) override;
 
 private:
     void clearAllItems();
 
     QHash<int, ShapeItem *> shapes_;
+    QSet<int> dirtyIds_;
     bool syncing_ = false;
 };
