@@ -45,6 +45,8 @@ public:
     bool updatePositions(const QVector<QPair<int, QPointF>> &updates,
                          QString *error = nullptr);
 
+    bool connectShapes(int idA, int idB, QString *error = nullptr);
+
     static bool isValidShapeType(const QString &type);
     static std::set<int> parseConnectedIds(const QString &csv, bool *ok = nullptr);
     static QString formatConnectedIds(const std::set<int> &ids);

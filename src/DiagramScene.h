@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QVector>
 
+class ConnectionItem;
 class QGraphicsSceneMouseEvent;
 class ShapeItem;
 
@@ -39,6 +40,8 @@ private:
     void clearAllItems();
 
     QHash<int, ShapeItem *> shapes_;
+    QHash<int, QList<ConnectionItem *>> adjacency_;
+    QList<ConnectionItem *> connections_;
     QSet<int> dirtyIds_;
     bool syncing_ = false;
 };

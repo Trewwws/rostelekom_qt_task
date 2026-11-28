@@ -199,6 +199,103 @@ bool Database::updatePositions(const QVector<QPair<int, QPointF>> &updates, QStr
     return true;
 }
 
+bool Database::connectShapes(int idA, int idB, QString *error)
+{
+    if (!db_.isOpen()) {
+        setError(error, QStringLiteral("База данных не открыта."));
+        return false;
+    }
+
+    if (idA <= 0 || idB <= 0 || idA == idB) {
+        setError(error, QStringLiteral("Для соединения выберите две разные фигуры."));
+        return false;
+    }
+
+    if (!db_.transaction()) {
+        setError(error, QStringLiteral("Не удалось начать транзакцию соединения: %1")
+                            .arg(db_.lastError().text()));
+        return false;
+    }
+
+    auto readConnected = [&](int id, std::set<int> &outIds, bool &found) -> bool {
+        QSqlQuery query(db_);
+        query.prepare(QStringLiteral("SELECT connected_ids FROM shapes WHERE id = :id"));
+        query.bindValue(QStringLiteral(":id"), id);
+        if (!query.exec()) {
+            setError(error, QStringLiteral("Ошибка чтения связей фигуры #%1: %2")
+                                .arg(id)
+                                .arg(query.lastError().text()));
+            return false;
+        }
+        if (!query.next()) {
+            found = false;
+            return true;
+        }
+        found = true;
+
+        bool ok = false;
+        outIds = parseConnectedIds(query.value(0).toString(), &ok);
+        if (!ok) {
+            setError(error, QStringLiteral("Повреждённый список связей у фигуры #%1.").arg(id));
+            return false;
+        }
+        return true;
+    };
+
+    std::set<int> idsA;
+    std::set<int> idsB;
+    bool foundA = false;
+    bool foundB = false;
+
+    if (!readConnected(idA, idsA, foundA) || !readConnected(idB, idsB, foundB)) {
+        db_.rollback();
+        return false;
+    }
+
+    if (!foundA || !foundB) {
+        setError(error, QStringLiteral("Одна из выбранных фигур не найдена в базе данных."));
+        db_.rollback();
+        return false;
+    }
+
+    if (idsA.count(idB) > 0 && idsB.count(idA) > 0) {
+        setError(error, QStringLiteral("Фигуры уже соединены."));
+        db_.rollback();
+        return false;
+    }
+
+    idsA.insert(idB);
+    idsB.insert(idA);
+
+    auto writeConnected = [&](int id, const std::set<int> &ids) -> bool {
+        QSqlQuery query(db_);
+        query.prepare(QStringLiteral("UPDATE shapes SET connected_ids = :connected WHERE id = :id"));
+        query.bindValue(QStringLiteral(":connected"), formatConnectedIds(ids));
+        query.bindValue(QStringLiteral(":id"), id);
+        if (!query.exec()) {
+            setError(error, QStringLiteral("Ошибка обновления связей фигуры #%1: %2")
+                                .arg(id)
+                                .arg(query.lastError().text()));
+            return false;
+        }
+        return true;
+    };
+
+    if (!writeConnected(idA, idsA) || !writeConnected(idB, idsB)) {
+        db_.rollback();
+        return false;
+    }
+
+    if (!db_.commit()) {
+        setError(error, QStringLiteral("Не удалось зафиксировать соединение: %1")
+                            .arg(db_.lastError().text()));
+        db_.rollback();
+        return false;
+    }
+
+    return true;
+}
+
 bool Database::isValidShapeType(const QString &type)
 {
     return type == QStringLiteral("ellipse")

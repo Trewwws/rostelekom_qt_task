@@ -18,6 +18,8 @@ add_executable(rostelekom_qt_task
     src/ShapeTableModel.cpp
     src/ShapeItem.h
     src/ShapeItem.cpp
+    src/ConnectionItem.h
+    src/ConnectionItem.cpp
     src/DiagramScene.h
     src/DiagramScene.cpp
     src/MainWindow.h

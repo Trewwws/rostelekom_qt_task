@@ -1,9 +1,11 @@
 #include "DiagramScene.h"
 
+#include "ConnectionItem.h"
 #include "ShapeItem.h"
 
 #include <QGraphicsSceneMouseEvent>
 #include <QSignalBlocker>
+#include <QtGlobal>
 
 DiagramScene::DiagramScene(QObject *parent)
     : QGraphicsScene(parent)
@@ -34,6 +36,37 @@ void DiagramScene::syncWithRecords(const QVector<ShapeRecord> &records)
         shapes_.insert(rec.id, item);
     }
 
+    QSet<qint64> seenEdges;
+    for (const ShapeRecord &rec : records) {
+        auto srcIt = shapes_.constFind(rec.id);
+        if (srcIt == shapes_.constEnd()) {
+            continue;
+        }
+
+        for (int neighborId : rec.connectedIds) {
+            if (neighborId == rec.id) {
+                continue;
+            }
+            if (!shapes_.contains(neighborId)) {
+                continue;
+            }
+
+            const int a = qMin(rec.id, neighborId);
+            const int b = qMax(rec.id, neighborId);
+            const qint64 edgeKey = (static_cast<qint64>(a) << 32) | static_cast<quint32>(b);
+            if (seenEdges.contains(edgeKey)) {
+                continue;
+            }
+            seenEdges.insert(edgeKey);
+
+            auto *conn = new ConnectionItem(a, b, shapes_.value(a)->pos(), shapes_.value(b)->pos());
+            addItem(conn);
+            connections_.append(conn);
+            adjacency_[a].append(conn);
+            adjacency_[b].append(conn);
+        }
+    }
+
     syncing_ = false;
 }
 
@@ -46,6 +79,17 @@ void DiagramScene::onShapeMoved(int id)
 {
     if (!syncing_) {
         dirtyIds_.insert(id);
+    }
+
+    const auto connIt = adjacency_.constFind(id);
+    if (connIt != adjacency_.constEnd()) {
+        for (ConnectionItem *conn : connIt.value()) {
+            ShapeItem *itemA = shapes_.value(conn->idA(), nullptr);
+            ShapeItem *itemB = shapes_.value(conn->idB(), nullptr);
+            if (itemA && itemB) {
+                conn->setEndpoints(itemA->pos(), itemB->pos());
+            }
+        }
     }
 }
 
@@ -92,6 +136,12 @@ void DiagramScene::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
 
 void DiagramScene::clearAllItems()
 {
+    for (ConnectionItem *conn : connections_) {
+        removeItem(conn);
+        delete conn;
+    }
+    connections_.clear();
+    adjacency_.clear();
     shapes_.clear();
     clear();
 }

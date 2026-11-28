@@ -29,7 +29,9 @@ public:
 
 private slots:
     void onAddShapeClicked();
+    void onConnectClicked();
     void onCreateTypeChanged();
+    void onSceneSelectionChanged();
     void onPositionsCommitted(const QVector<QPair<int, QPointF>> &updates);
 
 private:
@@ -39,6 +41,7 @@ private:
     void initModel();
     bool reloadModel();
     void syncSceneWithModel();
+    void updateActionButtons();
 
     Database db_;
     QString initError_;
@@ -52,6 +55,7 @@ private:
     QDoubleSpinBox *sizeSpin_ = nullptr;
     QSpinBox *vertexSpin_ = nullptr;
     QPushButton *addBtn_ = nullptr;
+    QPushButton *connectBtn_ = nullptr;
 
     int spawnCounter_ = 0;
 };

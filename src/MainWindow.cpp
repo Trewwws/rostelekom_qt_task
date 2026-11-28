@@ -57,6 +57,8 @@ void MainWindow::setupUi()
     scene_ = new DiagramScene(this);
     connect(scene_, &DiagramScene::positionsCommitted,
             this, &MainWindow::onPositionsCommitted);
+    connect(scene_, &QGraphicsScene::selectionChanged,
+            this, &MainWindow::onSceneSelectionChanged);
 
     view_ = new QGraphicsView(scene_, splitter);
     view_->setRenderHint(QPainter::Antialiasing, true);
@@ -110,10 +112,19 @@ void MainWindow::setupToolBars()
     addBtn_ = new QPushButton(QStringLiteral("Добавить"), createToolBar);
     createToolBar->addWidget(addBtn_);
 
+    createToolBar->addSeparator();
+
+    connectBtn_ = new QPushButton(QStringLiteral("Соединить"), createToolBar);
+    connectBtn_->setEnabled(false);
+    connectBtn_->setToolTip(QStringLiteral("Выделите ровно две фигуры на сцене"));
+    createToolBar->addWidget(connectBtn_);
+
     connect(addTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::onCreateTypeChanged);
     connect(addBtn_, &QPushButton::clicked,
             this, &MainWindow::onAddShapeClicked);
+    connect(connectBtn_, &QPushButton::clicked,
+            this, &MainWindow::onConnectClicked);
 
     onCreateTypeChanged();
 }
@@ -178,6 +189,46 @@ void MainWindow::syncSceneWithModel()
         return;
     }
     scene_->syncWithRecords(model_->allRecords());
+    updateActionButtons();
+}
+
+void MainWindow::updateActionButtons()
+{
+    const int sceneSelected = scene_ ? scene_->selectedShapeIds().size() : 0;
+    if (connectBtn_) {
+        connectBtn_->setEnabled(sceneSelected == 2);
+    }
+}
+
+void MainWindow::onSceneSelectionChanged()
+{
+    updateActionButtons();
+}
+
+void MainWindow::onConnectClicked()
+{
+    if (!scene_) {
+        return;
+    }
+
+    const QList<int> selected = scene_->selectedShapeIds();
+    if (selected.size() != 2) {
+        statusBar()->showMessage(QStringLiteral("Выделите ровно две фигуры на сцене"), 3000);
+        return;
+    }
+
+    QString error;
+    if (!db_.connectShapes(selected.at(0), selected.at(1), &error)) {
+        statusBar()->showMessage(error, 5000);
+        return;
+    }
+
+    if (reloadModel()) {
+        syncSceneWithModel();
+        statusBar()->showMessage(
+            QStringLiteral("Фигуры #%1 и #%2 соединены").arg(selected.at(0)).arg(selected.at(1)),
+            3000);
+    }
 }
 
 void MainWindow::onCreateTypeChanged()
