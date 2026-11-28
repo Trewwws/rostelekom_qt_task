@@ -9,13 +9,14 @@
 #include <QVector>
 
 class DiagramScene;
+class DiagramView;
 class QComboBox;
 class QDoubleSpinBox;
-class QGraphicsView;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QTableView;
+class QToolButton;
 class ShapeTableModel;
 
 class MainWindow : public QMainWindow
@@ -39,6 +40,7 @@ private slots:
     void onSceneEmptySpaceClicked();
     void onTableSelectionChanged();
     void onPositionsCommitted(const QVector<QPair<int, QPointF>> &updates);
+    void onZoomChanged(double factor);
     void applyFilters();
     void resetFilters();
 
@@ -58,8 +60,12 @@ private:
 
     ShapeTableModel *model_ = nullptr;
     DiagramScene *scene_ = nullptr;
-    QGraphicsView *view_ = nullptr;
+    DiagramView *view_ = nullptr;
     QTableView *tableView_ = nullptr;
+
+    QToolButton *zoomOutBtn_ = nullptr;
+    QPushButton *zoomResetBtn_ = nullptr;
+    QToolButton *zoomInBtn_ = nullptr;
 
     QComboBox *addTypeCombo_ = nullptr;
     QDoubleSpinBox *sizeSpin_ = nullptr;

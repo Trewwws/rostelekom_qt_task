@@ -1,6 +1,7 @@
 #include "ShapeTableModel.h"
 
 #include <QDebug>
+#include <QSqlIndex>
 #include <QSqlRecord>
 
 ShapeTableModel::ShapeTableModel(QObject *parent, const QSqlDatabase &db)

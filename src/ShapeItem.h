@@ -15,7 +15,7 @@ public:
     ~ShapeItem() override = default;
 
     int id() const;
-    QString type() const;
+    QString shapeType() const;
     double shapeSize() const;
 
     virtual QPainterPath shapePath() const = 0;

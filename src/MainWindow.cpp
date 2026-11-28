@@ -2,31 +2,71 @@
 
 #include "CountIconDelegate.h"
 #include "DiagramScene.h"
+#include "DiagramView.h"
 #include "ShapeTableModel.h"
 
 #include <QAbstractItemView>
+#include <QColor>
 #include <QComboBox>
 #include <QDebug>
 #include <QDoubleSpinBox>
-#include <QGraphicsView>
+#include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
+#include <QIcon>
 #include <QItemSelectionModel>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
+#include <QPen>
+#include <QPixmap>
+#include <QPointF>
 #include <QPushButton>
+#include <QRectF>
 #include <QSet>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QSqlError>
+#include <QSqlIndex>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTableView>
 #include <QToolBar>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <QWidget>
+#include <QtGlobal>
+
+namespace {
+
+QIcon createMagnifierIcon(int sign)
+{
+    QPixmap pixmap(20, 20);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    painter.setBrush(QColor(235, 248, 255, 180));
+    painter.setPen(QPen(QColor(QStringLiteral("#2D3748")), 1.8, Qt::SolidLine, Qt::RoundCap));
+    painter.drawEllipse(QRectF(2.5, 2.5, 10.5, 10.5));
+    painter.drawLine(QPointF(11.8, 11.8), QPointF(17.5, 17.5));
+
+    if (sign != 0) {
+        painter.setPen(QPen(QColor(QStringLiteral("#2D3748")), 1.6, Qt::SolidLine, Qt::RoundCap));
+        painter.drawLine(QPointF(5.2, 7.75), QPointF(10.3, 7.75));
+        if (sign > 0) {
+            painter.drawLine(QPointF(7.75, 5.2), QPointF(7.75, 10.3));
+        }
+    }
+
+    return QIcon(pixmap);
+}
+
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -70,10 +110,66 @@ void MainWindow::setupUi()
     connect(scene_, &DiagramScene::emptySpaceClicked,
             this, &MainWindow::onSceneEmptySpaceClicked);
 
-    view_ = new QGraphicsView(scene_, splitter);
-    view_->setRenderHint(QPainter::Antialiasing, true);
-    view_->setDragMode(QGraphicsView::RubberBandDrag);
-    view_->setViewportUpdateMode(QGraphicsView::FullViewportUpdate);
+    auto *canvasPanel = new QWidget(splitter);
+    auto *canvasLayout = new QVBoxLayout(canvasPanel);
+    canvasLayout->setContentsMargins(0, 0, 0, 0);
+    canvasLayout->setSpacing(2);
+
+    auto *zoomBar = new QWidget(canvasPanel);
+    auto *zoomLayout = new QHBoxLayout(zoomBar);
+    zoomLayout->setContentsMargins(6, 4, 6, 2);
+    zoomLayout->setSpacing(4);
+
+    zoomOutBtn_ = new QToolButton(zoomBar);
+    zoomOutBtn_->setFocusPolicy(Qt::NoFocus);
+    zoomOutBtn_->setIcon(createMagnifierIcon(-1));
+    zoomOutBtn_->setToolTip(QStringLiteral("Отдалить (Ctrl+-)"));
+
+    zoomResetBtn_ = new QPushButton(QStringLiteral("500%"), zoomBar);
+    zoomResetBtn_->setFocusPolicy(Qt::NoFocus);
+    zoomResetBtn_->setMinimumWidth(zoomResetBtn_->sizeHint().width() + 8);
+    zoomResetBtn_->setText(QStringLiteral("100%"));
+    zoomResetBtn_->setToolTip(QStringLiteral("Сбросить масштаб до 100% (Ctrl+0)"));
+
+    zoomInBtn_ = new QToolButton(zoomBar);
+    zoomInBtn_->setFocusPolicy(Qt::NoFocus);
+    zoomInBtn_->setIcon(createMagnifierIcon(1));
+    zoomInBtn_->setToolTip(QStringLiteral("Приблизить (Ctrl++)"));
+
+    zoomLayout->addWidget(zoomOutBtn_);
+    zoomLayout->addWidget(zoomResetBtn_);
+    zoomLayout->addWidget(zoomInBtn_);
+    zoomLayout->addStretch();
+
+    view_ = new DiagramView(scene_, canvasPanel);
+
+    canvasLayout->addWidget(zoomBar);
+    canvasLayout->addWidget(view_, 1);
+
+    connect(zoomOutBtn_, &QToolButton::clicked,
+            view_, &DiagramView::zoomOut);
+    connect(zoomResetBtn_, &QPushButton::clicked,
+            view_, &DiagramView::resetZoom);
+    connect(zoomInBtn_, &QToolButton::clicked,
+            view_, &DiagramView::zoomIn);
+    connect(view_, &DiagramView::zoomChanged,
+            this, &MainWindow::onZoomChanged);
+
+    auto *zoomInShortcut = new QShortcut(QKeySequence::ZoomIn, this);
+    connect(zoomInShortcut, &QShortcut::activated,
+            view_, &DiagramView::zoomIn);
+
+    auto *zoomInEqualShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+=")), this);
+    connect(zoomInEqualShortcut, &QShortcut::activated,
+            view_, &DiagramView::zoomIn);
+
+    auto *zoomOutShortcut = new QShortcut(QKeySequence::ZoomOut, this);
+    connect(zoomOutShortcut, &QShortcut::activated,
+            view_, &DiagramView::zoomOut);
+
+    auto *zoomResetShortcut = new QShortcut(QKeySequence(QStringLiteral("Ctrl+0")), this);
+    connect(zoomResetShortcut, &QShortcut::activated,
+            view_, &DiagramView::resetZoom);
 
     tableView_ = new QTableView(splitter);
     tableView_->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -81,7 +177,7 @@ void MainWindow::setupUi()
     tableView_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     tableView_->setSortingEnabled(false);
 
-    splitter->addWidget(view_);
+    splitter->addWidget(canvasPanel);
     splitter->addWidget(tableView_);
     splitter->setStretchFactor(0, 3);
     splitter->setStretchFactor(1, 2);
@@ -97,6 +193,9 @@ void MainWindow::setupUi()
             this, &MainWindow::onDeleteTableRequested);
 
     setCentralWidget(splitter);
+    auto *zoomStatusHint = new QLabel(QStringLiteral("Масштаб: Ctrl + колесо мыши"), this);
+    zoomStatusHint->setContentsMargins(6, 0, 6, 0);
+    statusBar()->addPermanentWidget(zoomStatusHint);
     statusBar()->showMessage(QStringLiteral("Готово"));
 }
 
@@ -594,4 +693,17 @@ void MainWindow::onPositionsCommitted(const QVector<QPair<int, QPointF>> &update
     }
 
     statusBar()->showMessage(QStringLiteral("Позиции фигур сохранены"), 2000);
+}
+
+void MainWindow::onZoomChanged(double factor)
+{
+    if (zoomResetBtn_) {
+        zoomResetBtn_->setText(QStringLiteral("%1%").arg(qRound(factor * 100.0)));
+    }
+    if (zoomInBtn_) {
+        zoomInBtn_->setEnabled(factor < DiagramView::kMaxZoom - 1e-6);
+    }
+    if (zoomOutBtn_) {
+        zoomOutBtn_->setEnabled(factor > DiagramView::kMinZoom + 1e-6);
+    }
 }

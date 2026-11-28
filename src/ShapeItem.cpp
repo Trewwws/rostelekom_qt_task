@@ -58,7 +58,7 @@ int ShapeItem::id() const
     return id_;
 }
 
-QString ShapeItem::type() const
+QString ShapeItem::shapeType() const
 {
     return type_;
 }

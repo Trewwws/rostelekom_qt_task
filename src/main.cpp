@@ -4,9 +4,21 @@
 #include <QCoreApplication>
 #include <QMessageBox>
 #include <QSqlDatabase>
+#include <QtGlobal>
 
 int main(int argc, char *argv[])
 {
+#if defined(Q_OS_LINUX) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Qt 5's gtk3 platform theme triggers a fatal GLib-GIO error on GNOME 50+,
+    // where org.gnome.settings-daemon.plugins.xsettings no longer defines 'antialiasing'.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME")) {
+        const QByteArray desktop = qgetenv("XDG_CURRENT_DESKTOP").toLower();
+        if (desktop.contains("gnome")) {
+            qputenv("QT_QPA_PLATFORMTHEME", "gnome");
+        }
+    }
+#endif
+
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("PrimitivesEditor"));
 
