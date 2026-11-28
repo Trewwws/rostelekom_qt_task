@@ -66,3 +66,12 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Qt / CMake / Qt Creator
+*.pro.user*
+.qmake.stash
+moc_*.cpp
+qrc_*.cpp
+ui_*.h
+*_autogen/
+rostelekom_qt_task
