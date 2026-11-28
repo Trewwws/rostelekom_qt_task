@@ -24,6 +24,8 @@ add_executable(rostelekom_qt_task
     src/ConnectionItem.cpp
     src/DiagramScene.h
     src/DiagramScene.cpp
+    src/DiagramView.h
+    src/DiagramView.cpp
     src/MainWindow.h
     src/MainWindow.cpp
 )

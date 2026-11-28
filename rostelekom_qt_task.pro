@@ -16,6 +16,7 @@ SOURCES += \
     src/ShapeItem.cpp \
     src/ConnectionItem.cpp \
     src/DiagramScene.cpp \
+    src/DiagramView.cpp \
     src/MainWindow.cpp
 
 HEADERS += \
@@ -25,4 +26,5 @@ HEADERS += \
     src/ShapeItem.h \
     src/ConnectionItem.h \
     src/DiagramScene.h \
+    src/DiagramView.h \
     src/MainWindow.h
