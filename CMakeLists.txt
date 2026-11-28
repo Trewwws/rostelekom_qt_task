@@ -32,3 +32,11 @@ target_link_libraries(rostelekom_qt_task PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Sql
 )
+
+if(QT_VERSION_MAJOR EQUAL 5 AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(rostelekom_qt_task PRIVATE -include limits)
+endif()
+
+if(MSVC)
+    target_compile_options(rostelekom_qt_task PRIVATE /utf-8)
+endif()
